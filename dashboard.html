@@ -60,7 +60,13 @@ async function load() {
     const n = new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16);
     $('msg').innerText = '更新時間 ' + n + '（每分鐘自動更新）';
     render();
-  } catch (e) { $('msg').innerText = e.message; }
+  } catch (e) {
+    // 伺服器拒絕（例如帳號已停用）就清空畫面；單純網路斷線則保留舊資料
+    if (!(e instanceof TypeError)) {
+      data = []; $('board').innerHTML = ''; $('exportBox').classList.add('hide');
+    }
+    $('msg').innerText = e.message;
+  }
 }
 function render() {
   const list = data.filter(x => !$('dept').value || x.dept === $('dept').value);
