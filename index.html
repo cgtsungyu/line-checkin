@@ -23,8 +23,9 @@ input,textarea{width:100%;padding:10px;margin:4px 0 10px;font-size:16px;box-sizi
 .now.miss{color:#dc2626}
 .sub{color:#6b7280;font-size:14px}
 #msg{font-weight:bold;color:#065f46;white-space:pre-line}
-a.btn{display:block;text-align:center;padding:12px;border-radius:10px;background:#e5e7eb;color:#111;text-decoration:none}
 .back{background:#e5e7eb;color:#111}
+.opts{display:flex;gap:16px;margin:10px 0;font-size:17px}
+.opts input{width:auto;margin:0 4px 0 0}
 </style></head>
 <body>
 <div class="card" id="who">載入中…</div>
@@ -36,7 +37,7 @@ a.btn{display:block;text-align:center;padding:12px;border-radius:10px;background
 </div>
 <div class="hide" id="main">
   <div class="card">
-    <div class="sub">今日狀態</div>
+    <div class="sub">目前狀態</div>
     <div class="now" id="now"></div>
     <div class="sub" id="nowSub"></div>
   </div>
@@ -64,21 +65,25 @@ a.btn{display:block;text-align:center;padding:12px;border-radius:10px;background
     <button class="back" onclick="panel()">返回</button>
   </div>
   <div class="card hide" id="out">
-    <b>公出（抵達後打卡，會記錄定位）</b>
-    <input id="outNote" placeholder="地點／客戶（選填）">
-    <button class="p-公出" onclick="send('公出')">抵達打卡</button>
+    <b>公出地點</b>
+    <input id="outPlace" placeholder="例：台北客戶、新竹廠">
+    <button class="p-公出" onclick="send('公出')">送出</button>
     <button class="back" onclick="panel()">返回</button>
   </div>
   <div class="card hide" id="abroad">
-    <b>海外（抵達後打卡，會記錄定位）</b>
+    <b>海外地點</b>
+    <div class="opts">
+      <label><input type="radio" name="ab" value="蘇州" checked onchange="abOther()"> 蘇州</label>
+      <label><input type="radio" name="ab" value="中山" onchange="abOther()"> 中山</label>
+      <label><input type="radio" name="ab" value="" onchange="abOther()"> 其他</label>
+    </div>
+    <input id="abroadPlace" class="hide" placeholder="請填寫地點">
     <div class="sub">期間內每天自動顯示「海外」，不用每天重填。提早回來只要改回報其他地點即可。</div>
     起始日<input type="date" id="start">
     結束日<input type="date" id="end">
-    <input id="abroadNote" placeholder="國家／城市（選填）">
-    <button class="p-海外" onclick="send('海外')">抵達打卡</button>
+    <button class="p-海外" onclick="send('海外')">送出</button>
     <button class="back" onclick="panel()">返回</button>
   </div>
-  <a class="btn" href="dashboard.html">查看人員動態</a>
 </div>
 <div class="card" id="msg" style="margin-top:12px"></div>
 <script>
@@ -113,35 +118,28 @@ function panel(id) {
   $('pick').classList.toggle('hide', !!id);
   $('msg').innerText = '';
 }
-function gps() {
-  return new Promise(ok => navigator.geolocation
-    ? navigator.geolocation.getCurrentPosition(p => ok(p.coords), () => ok(null), { enableHighAccuracy: true, timeout: 15000 })
-    : ok(null));
+function abOther() {
+  $('abroadPlace').classList.toggle('hide', document.querySelector('input[name=ab]:checked').value !== '');
 }
 let busy = false;
 async function send(type, detail) {
   if (busy) return;
   const d = { type, detail: detail || '' };
-  if (type === '公出') d.note = $('outNote').value.trim();
+  if (type === '公出') d.detail = $('outPlace').value.trim();
   if (type === '海外') {
-    d.note = $('abroadNote').value.trim();
+    d.detail = document.querySelector('input[name=ab]:checked').value || $('abroadPlace').value.trim();
     d.start = $('start').value || todayStr; d.end = $('end').value || d.start;
     if (d.end < d.start) { $('msg').innerText = '結束日不能早於起始日'; return; }
   }
+  if ((type === '公出' || type === '海外') && !d.detail) { $('msg').innerText = '請填寫' + type + '地點'; return; }
   busy = true;
   document.querySelectorAll('button').forEach(b => b.disabled = true);
   try {
-    if (type === '公出' || type === '海外') {
-      $('msg').innerText = '取得定位中…';
-      const c = await gps();
-      if (!c) throw new Error('無法取得定位，請允許 LINE 使用位置資訊後再試');
-      d.lat = c.latitude; d.lng = c.longitude;
-    }
     $('msg').innerText = '送出中…';
     const r = await api('checkin', d);
-    $('outNote').value = ''; $('abroadNote').value = '';
+    $('outPlace').value = ''; $('abroadPlace').value = '';
     panel();
-    $('msg').innerText = '✅ 已回報：' + type + (detail ? ' ' + detail : '') + '（' + r.time + '）' + (r.address ? '\n📍 ' + r.address : '');
+    $('msg').innerText = '✅ 已回報：' + type + (d.detail ? ' ' + d.detail : '') + '（' + r.time + '）' + (r.address ? '\n📍 ' + r.address : '');
     const me = await api('me');
     showStatus(me.status);
   } catch (e) { $('msg').innerText = '失敗：' + e.message; }
