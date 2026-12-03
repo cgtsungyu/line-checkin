@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>打卡</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<style>
+body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;margin:0;padding:16px;background:#f4f6f8;color:#111}
+.card{background:#fff;border-radius:12px;padding:16px;margin-bottom:12px}
+button{width:100%;padding:14px;margin:6px 0;border:0;border-radius:10px;font-size:17px;color:#fff;background:#06C755}
+button.gray{background:#6b7280}
+button:disabled{opacity:.5}
+input,select,textarea{width:100%;padding:10px;margin:4px 0 10px;font-size:16px;box-sizing:border-box;border:1px solid #d1d5db;border-radius:8px}
+.hide{display:none}
+#msg{font-weight:bold;color:#065f46;white-space:pre-line}
+a{color:#2563eb}
+</style></head>
+<body>
+<div class="card" id="who">載入中…</div>
+<div class="card hide" id="bindBox">
+  <b>首次使用請綁定</b>
+  <input id="empId" placeholder="工號">
+  <input id="code" placeholder="驗證碼（向人資索取）" inputmode="numeric">
+  <button onclick="bind()">綁定</button>
+</div>
+<div class="hide" id="main">
+  <div class="card">
+    <button onclick="send('上班')">上班打卡</button>
+    <button class="gray" onclick="send('下班')">下班打卡</button>
+  </div>
+  <div class="card">
+    <b>其他回報</b>
+    <select id="type" onchange="form()">
+      <option value="公出">公出／外勤</option>
+      <option value="請假">請假</option>
+      <option value="出差">出差</option>
+    </select>
+    <div id="leaveBox" class="hide">假別
+      <select id="leaveType"><option>特休</option><option>事假</option><option>病假</option><option>公假</option><option>婚喪假</option><option>其他</option></select>
+    </div>
+    <div id="dateBox" class="hide">起始日<input type="date" id="start">結束日<input type="date" id="end"></div>
+    備註／地點說明<textarea id="note" rows="2"></textarea>
+    <button onclick="send($('type').value)">送出回報</button>
+  </div>
+  <div class="card hide" id="dashLink"><a href="dashboard.html">開啟出勤儀表板</a></div>
+</div>
+<div class="card" id="msg"></div>
+<script>
+initLiff().then(async ok => {
+  if (!ok) return;
+  show(await api('me'));
+}).catch(e => $('who').innerText = '初始化失敗：' + e.message);
+
+function show(me) {
+  if (!me.bound) { $('who').innerText = '尚未綁定'; $('bindBox').classList.remove('hide'); return; }
+  $('bindBox').classList.add('hide');
+  $('who').innerText = me.dept + '｜' + me.id + ' ' + me.name;
+  $('main').classList.remove('hide');
+  if (me.role !== '員工') $('dashLink').classList.remove('hide');
+  form();
+}
+async function bind() {
+  try { show(await api('bind', $('empId').value.trim(), $('code').value.trim())); $('msg').innerText = '綁定成功'; }
+  catch (e) { $('msg').innerText = e.message; }
+}
+function form() {
+  const t = $('type').value;
+  $('leaveBox').classList.toggle('hide', t !== '請假');
+  $('dateBox').classList.toggle('hide', t === '公出');
+}
+function gps() {
+  return new Promise(ok => navigator.geolocation
+    ? navigator.geolocation.getCurrentPosition(p => ok(p.coords), () => ok(null), { enableHighAccuracy: true, timeout: 10000 })
+    : ok(null));
+}
+let busy = false;
+async function send(type) {
+  if (busy) return;
+  const d = { type, note: $('note').value };
+  if (type === '請假') d.leaveType = $('leaveType').value;
+  if (type === '請假' || type === '出差') {
+    d.start = $('start').value; d.end = $('end').value || d.start;
+    if (!d.start) { $('msg').innerText = '請選擇起始日'; return; }
+    if (d.end < d.start) { $('msg').innerText = '結束日不能早於起始日'; return; }
+  }
+  busy = true;
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  $('msg').innerText = '取得定位中…';
+  try {
+    const c = await gps();
+    if (c) { d.lat = c.latitude; d.lng = c.longitude; }
+    $('msg').innerText = '送出中…';
+    const r = await api('checkin', d);
+    $('msg').innerText = '✅ ' + type + ' 已記錄 ' + r.time + (r.address ? '\n📍 ' + r.address : (c ? '' : '\n（未取得定位）'));
+    $('note').value = '';
+  } catch (e) { $('msg').innerText = '失敗：' + e.message; }
+  busy = false;
+  document.querySelectorAll('button').forEach(b => b.disabled = false);
+}
+</script>
+</body></html>
