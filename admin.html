@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人員管理</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<style>
+body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;margin:0;padding:12px;background:#f4f6f8;color:#111}
+.card{background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:10px}
+h3{margin:0 0 8px;font-size:17px}
+input,select{width:100%;padding:10px;margin:3px 0 8px;font-size:16px;box-sizing:border-box;border:1px solid #d1d5db;border-radius:8px;background:#fff}
+button{padding:10px 14px;border:0;border-radius:8px;font-size:15px;color:#fff;background:#06C755}
+button.gray{background:#6b7280}button.red{background:#dc2626}button.blue{background:#2563eb}
+button:disabled{opacity:.5}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #f0f0f0}
+.row:first-child{border-top:0}
+.sub{color:#6b7280;font-size:13px}
+.tag{font-size:12px;padding:2px 6px;border-radius:6px;background:#e5e7eb;margin-left:4px}
+.tag.ok{background:#dcfce7;color:#166534}.tag.off{background:#fee2e2;color:#991b1b}.tag.admin{background:#dbeafe;color:#1e40af}
+.off-row{opacity:.55}
+.hide{display:none}
+#msg{white-space:pre-line;font-weight:bold;color:#065f46}
+#msg.err{color:#dc2626}
+.code{font-size:22px;letter-spacing:2px;font-weight:bold}
+</style></head>
+<body>
+<div class="card" style="display:flex;justify-content:space-between;align-items:center">
+  <b style="font-size:18px">人員管理</b><a href="dashboard.html">返回人員動態</a>
+</div>
+<div class="card hide" id="msgBox"><div id="msg"></div></div>
+
+<div class="card hide" id="main">
+  <h3 id="formTitle">新增人員</h3>
+  工號<input id="fId" autocomplete="off">
+  姓名<input id="fName" autocomplete="off">
+  部門<input id="fDept" list="depts" autocomplete="off"><datalist id="depts"></datalist>
+  角色<select id="fRole"></select>
+  <div class="btns">
+    <button id="saveBtn" onclick="save()">新增</button>
+    <button class="gray hide" id="cancelBtn" onclick="resetForm()">取消修改</button>
+  </div>
+  <div class="btns hide" id="moreBtns" style="margin-top:8px">
+    <button class="blue" onclick="resetBind()">重設綁定（換新驗證碼）</button>
+    <button class="red" id="activeBtn" onclick="toggleActive()">停用</button>
+  </div>
+</div>
+
+<div class="card hide" id="listBox">
+  <h3>人員名單 <span class="sub" id="count"></span></h3>
+  <input id="q" placeholder="搜尋工號、姓名、部門" oninput="render()">
+  <label class="sub"><input type="checkbox" id="showOff" style="width:auto" onchange="render()"> 顯示已停用</label>
+  <div id="list"></div>
+</div>
+<script>
+let data = [], meId = '', editing = null;
+
+initLiff().then(ok => { if (ok) load(); })
+  .catch(e => say('初始化失敗：' + e.message, true));
+
+function say(t, err) {
+  $('msgBox').classList.toggle('hide', !t);
+  $('msg').className = err ? 'err' : '';
+  $('msg').innerHTML = t;
+}
+async function load() {
+  try {
+    const r = await api('staffList');
+    data = r.list; meId = r.me;
+    if (!$('fRole').options.length) r.roles.forEach(x => $('fRole').add(new Option(x, x)));
+    $('depts').innerHTML = [...new Set(data.map(x => x.dept).filter(Boolean))].map(d => '<option value="' + esc(d) + '">').join('');
+    $('main').classList.remove('hide'); $('listBox').classList.remove('hide');
+    render();
+  } catch (e) { say(e.message, true); }
+}
+function render() {
+  const q = $('q').value.trim().toLowerCase();
+  const list = data.filter(x => ($('showOff').checked || x.active) &&
+    (!q || [x.id, x.name, x.dept].join(' ').toLowerCase().includes(q)));
+  $('count').innerText = '（' + data.filter(x => x.active).length + ' 人在職）';
+  $('list').innerHTML = list.map(x =>
+    '<div class="row' + (x.active ? '' : ' off-row') + '"><div><b>' + esc(x.name) + '</b> <span class="sub">' + esc(x.id) + '</span>' +
+    (x.role === '管理員' ? '<span class="tag admin">管理員</span>' : '') +
+    (!x.active ? '<span class="tag off">已停用</span>' : x.bound ? '<span class="tag ok">已綁定</span>' : '<span class="tag">未綁定</span>') +
+    '<div class="sub">' + esc(x.dept) + (x.bound ? '' : '｜驗證碼 ' + esc(x.code)) + '</div></div>' +
+    '<button class="gray" onclick="edit(\'' + esc(x.id) + '\')">修改</button></div>').join('') || '<div class="sub">沒有符合的人員</div>';
+}
+function resetForm() {
+  editing = null;
+  ['fId', 'fName', 'fDept'].forEach(k => $(k).value = '');
+  $('fRole').value = '員工'; $('fId').disabled = false;
+  $('formTitle').innerText = '新增人員'; $('saveBtn').innerText = '新增';
+  $('cancelBtn').classList.add('hide'); $('moreBtns').classList.add('hide');
+}
+function edit(id) {
+  const x = data.find(y => y.id === id); if (!x) return;
+  editing = x;
+  $('fId').value = x.id; $('fId').disabled = true;
+  $('fName').value = x.name; $('fDept').value = x.dept; $('fRole').value = x.role;
+  $('formTitle').innerText = '修改：' + x.name; $('saveBtn').innerText = '儲存';
+  $('cancelBtn').classList.remove('hide');
+  const self = x.id === meId;
+  $('moreBtns').classList.toggle('hide', self);
+  $('activeBtn').innerText = x.active ? '停用（離職）' : '重新啟用';
+  $('activeBtn').className = x.active ? 'red' : '';
+  say(self ? '這是你自己的帳號，不能停用或重設綁定。' : '');
+  scrollTo(0, 0);
+}
+async function run(fn) {
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  try { await fn(); } catch (e) { say(e.message, true); }
+  document.querySelectorAll('button').forEach(b => b.disabled = false);
+}
+function save() {
+  run(async () => {
+    const p = { id: $('fId').value.trim(), name: $('fName').value.trim(), dept: $('fDept').value.trim(), role: $('fRole').value };
+    const r = await api('staffSave', p, !editing);
+    if (editing) say('✅ 已更新 ' + esc(p.name));
+    else say('✅ 已新增 ' + esc(p.name) + '（' + esc(r.id) + '）<br>驗證碼：<span class="code">' + esc(r.code) + '</span><br><span class="sub">請把工號與驗證碼私下交給本人</span>');
+    resetForm(); await load();
+  });
+}
+function toggleActive() {
+  const x = editing; if (!x) return;
+  if (x.active && !confirm('確定停用 ' + x.name + '？\n停用後無法使用，也不會出現在看板，過去紀錄會保留。')) return;
+  run(async () => {
+    await api('staffActive', x.id, !x.active);
+    say('✅ 已' + (x.active ? '停用 ' : '重新啟用 ') + esc(x.name));
+    resetForm(); await load();
+  });
+}
+function resetBind() {
+  const x = editing; if (!x) return;
+  if (!confirm('確定重設 ' + x.name + ' 的綁定？\n原本的 LINE 帳號會解除綁定，並產生新的驗證碼。')) return;
+  run(async () => {
+    const r = await api('staffReset', x.id);
+    say('✅ 已重設 ' + esc(x.name) + ' 的綁定<br>新驗證碼：<span class="code">' + esc(r.code) + '</span>');
+    resetForm(); await load();
+  });
+}
+</script>
+</body></html>
