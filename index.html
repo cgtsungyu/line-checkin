@@ -14,7 +14,7 @@ button:disabled{opacity:.5}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid button{margin:0;padding:16px 8px;font-size:18px}
 .p-樹林,.p-土城,.p-苑裡{background:#06C755}
-.p-公出{background:#2563EB}.p-海外{background:#7C3AED}.p-開會{background:#D97706}.p-洗手間{background:#6B7280}
+.p-公出{background:#2563EB}.p-海外{background:#7C3AED}.p-開會{background:#D97706}.p-洗手間{background:#6B7280}.p-請假{background:#DB2777}
 .floors{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .floors button{margin:0;padding:14px 0;background:#D97706}
 input,textarea{width:100%;padding:10px;margin:4px 0 10px;font-size:16px;box-sizing:border-box;border:1px solid #d1d5db;border-radius:8px}
@@ -51,6 +51,7 @@ input,textarea{width:100%;padding:10px;margin:4px 0 10px;font-size:16px;box-sizi
       <button class="p-公出" onclick="panel('out')">公出</button>
       <button class="p-海外" onclick="panel('abroad')">海外</button>
       <button class="p-洗手間" onclick="send('洗手間')">洗手間</button>
+      <button class="p-請假" onclick="panel('leave')">請假</button>
     </div>
   </div>
   <div class="card hide" id="meet">
@@ -84,11 +85,19 @@ input,textarea{width:100%;padding:10px;margin:4px 0 10px;font-size:16px;box-sizi
     <button class="p-海外" onclick="send('海外')">送出</button>
     <button class="back" onclick="panel()">返回</button>
   </div>
+  <div class="card hide" id="leave">
+    <b>請假期間</b>
+    <div class="sub">期間內每天自動顯示「請假」，不用每天重填。提早回來只要改回報其他地點即可。</div>
+    起始日<input type="date" id="lvStart">
+    結束日<input type="date" id="lvEnd">
+    <button class="p-請假" onclick="send('請假')">送出</button>
+    <button class="back" onclick="panel()">返回</button>
+  </div>
 </div>
 <div class="card" id="msg" style="margin-top:12px"></div>
 <script>
 const todayStr = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
-$('start').value = todayStr; $('end').value = todayStr;
+['start', 'end', 'lvStart', 'lvEnd'].forEach(k => $(k).value = todayStr);
 
 initLiff().then(async ok => {
   if (!ok) return;
@@ -114,7 +123,7 @@ async function bind() {
   catch (e) { $('msg').innerText = e.message; }
 }
 function panel(id) {
-  ['meet', 'out', 'abroad'].forEach(k => $(k).classList.toggle('hide', k !== id));
+  ['meet', 'out', 'abroad', 'leave'].forEach(k => $(k).classList.toggle('hide', k !== id));
   $('pick').classList.toggle('hide', !!id);
   $('msg').innerText = '';
 }
@@ -128,7 +137,10 @@ async function send(type, detail) {
   if (type === '公出') d.detail = $('outPlace').value.trim();
   if (type === '海外') {
     d.detail = document.querySelector('input[name=ab]:checked').value || $('abroadPlace').value.trim();
-    d.start = $('start').value || todayStr; d.end = $('end').value || d.start;
+  }
+  if (type === '海外' || type === '請假') {
+    const [a, b] = type === '海外' ? ['start', 'end'] : ['lvStart', 'lvEnd'];
+    d.start = $(a).value || todayStr; d.end = $(b).value || d.start;
     if (d.end < d.start) { $('msg').innerText = '結束日不能早於起始日'; return; }
   }
   if ((type === '公出' || type === '海外') && !d.detail) { $('msg').innerText = '請填寫' + type + '地點'; return; }
