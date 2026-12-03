@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>打卡</title>
+<title>回報位置</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="config.js"></script>
 <script src="common.js"></script>
@@ -10,12 +10,21 @@
 body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;margin:0;padding:16px;background:#f4f6f8;color:#111}
 .card{background:#fff;border-radius:12px;padding:16px;margin-bottom:12px}
 button{width:100%;padding:14px;margin:6px 0;border:0;border-radius:10px;font-size:17px;color:#fff;background:#06C755}
-button.gray{background:#6b7280}
 button:disabled{opacity:.5}
-input,select,textarea{width:100%;padding:10px;margin:4px 0 10px;font-size:16px;box-sizing:border-box;border:1px solid #d1d5db;border-radius:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid button{margin:0;padding:16px 8px;font-size:18px}
+.p-樹林,.p-土城,.p-苑裡{background:#06C755}
+.p-公出{background:#2563EB}.p-海外{background:#7C3AED}.p-開會{background:#D97706}.p-洗手間{background:#6B7280}
+.floors{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.floors button{margin:0;padding:14px 0;background:#D97706}
+input,textarea{width:100%;padding:10px;margin:4px 0 10px;font-size:16px;box-sizing:border-box;border:1px solid #d1d5db;border-radius:8px}
 .hide{display:none}
+.now{font-size:20px;font-weight:bold;margin-top:6px}
+.now.miss{color:#dc2626}
+.sub{color:#6b7280;font-size:14px}
 #msg{font-weight:bold;color:#065f46;white-space:pre-line}
-a{color:#2563eb}
+a.btn{display:block;text-align:center;padding:12px;border-radius:10px;background:#e5e7eb;color:#111;text-decoration:none}
+.back{background:#e5e7eb;color:#111}
 </style></head>
 <body>
 <div class="card" id="who">載入中…</div>
@@ -27,27 +36,55 @@ a{color:#2563eb}
 </div>
 <div class="hide" id="main">
   <div class="card">
-    <button onclick="send('上班')">上班打卡</button>
-    <button class="gray" onclick="send('下班')">下班打卡</button>
+    <div class="sub">今日狀態</div>
+    <div class="now" id="now"></div>
+    <div class="sub" id="nowSub"></div>
   </div>
-  <div class="card">
-    <b>其他回報</b>
-    <select id="type" onchange="form()">
-      <option value="公出">公出／外勤</option>
-      <option value="請假">請假</option>
-      <option value="出差">出差</option>
-    </select>
-    <div id="leaveBox" class="hide">假別
-      <select id="leaveType"><option>特休</option><option>事假</option><option>病假</option><option>公假</option><option>婚喪假</option><option>其他</option></select>
+  <div class="card" id="pick">
+    <b>目前在哪裡？</b>
+    <div class="grid" style="margin-top:10px">
+      <button class="p-樹林" onclick="send('樹林')">樹林</button>
+      <button class="p-土城" onclick="send('土城')">土城</button>
+      <button class="p-苑裡" onclick="send('苑裡')">苑裡</button>
+      <button class="p-開會" onclick="panel('meet')">開會</button>
+      <button class="p-公出" onclick="panel('out')">公出</button>
+      <button class="p-海外" onclick="panel('abroad')">海外</button>
+      <button class="p-洗手間" onclick="send('洗手間')">洗手間</button>
     </div>
-    <div id="dateBox" class="hide">起始日<input type="date" id="start">結束日<input type="date" id="end"></div>
-    備註／地點說明<textarea id="note" rows="2"></textarea>
-    <button onclick="send($('type').value)">送出回報</button>
   </div>
-  <div class="card hide" id="dashLink"><a href="dashboard.html">開啟出勤儀表板</a></div>
+  <div class="card hide" id="meet">
+    <b>開會樓層</b>
+    <div class="floors" style="margin-top:10px">
+      <button onclick="send('開會','1樓')">1F</button>
+      <button onclick="send('開會','5樓')">5F</button>
+      <button onclick="send('開會','6樓')">6F</button>
+      <button onclick="send('開會','7樓')">7F</button>
+      <button onclick="send('開會','8樓')">8F</button>
+    </div>
+    <button class="back" onclick="panel()">返回</button>
+  </div>
+  <div class="card hide" id="out">
+    <b>公出（抵達後打卡，會記錄定位）</b>
+    <input id="outNote" placeholder="地點／客戶（選填）">
+    <button class="p-公出" onclick="send('公出')">抵達打卡</button>
+    <button class="back" onclick="panel()">返回</button>
+  </div>
+  <div class="card hide" id="abroad">
+    <b>海外（抵達後打卡，會記錄定位）</b>
+    <div class="sub">期間內每天自動顯示「海外」，不用每天重填。提早回來只要改回報其他地點即可。</div>
+    起始日<input type="date" id="start">
+    結束日<input type="date" id="end">
+    <input id="abroadNote" placeholder="國家／城市（選填）">
+    <button class="p-海外" onclick="send('海外')">抵達打卡</button>
+    <button class="back" onclick="panel()">返回</button>
+  </div>
+  <a class="btn" href="dashboard.html">查看人員動態</a>
 </div>
-<div class="card" id="msg"></div>
+<div class="card" id="msg" style="margin-top:12px"></div>
 <script>
+const todayStr = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+$('start').value = todayStr; $('end').value = todayStr;
+
 initLiff().then(async ok => {
   if (!ok) return;
   show(await api('me'));
@@ -58,43 +95,55 @@ function show(me) {
   $('bindBox').classList.add('hide');
   $('who').innerText = me.dept + '｜' + me.id + ' ' + me.name;
   $('main').classList.remove('hide');
-  if (me.role !== '員工') $('dashLink').classList.remove('hide');
-  form();
+  showStatus(me.status);
+}
+function showStatus(s) {
+  if (!s) return;
+  const miss = s.status === '未填寫';
+  $('now').className = 'now' + (miss ? ' miss' : '');
+  $('now').innerText = miss ? '今天尚未回報' : s.status + (s.detail ? ' ' + s.detail : '');
+  $('nowSub').innerText = [s.time ? '更新 ' + s.time : '', s.until ? '至 ' + s.until : '', s.note, s.address].filter(Boolean).join('｜');
 }
 async function bind() {
   try { show(await api('bind', $('empId').value.trim(), $('code').value.trim())); $('msg').innerText = '綁定成功'; }
   catch (e) { $('msg').innerText = e.message; }
 }
-function form() {
-  const t = $('type').value;
-  $('leaveBox').classList.toggle('hide', t !== '請假');
-  $('dateBox').classList.toggle('hide', t === '公出');
+function panel(id) {
+  ['meet', 'out', 'abroad'].forEach(k => $(k).classList.toggle('hide', k !== id));
+  $('pick').classList.toggle('hide', !!id);
+  $('msg').innerText = '';
 }
 function gps() {
   return new Promise(ok => navigator.geolocation
-    ? navigator.geolocation.getCurrentPosition(p => ok(p.coords), () => ok(null), { enableHighAccuracy: true, timeout: 10000 })
+    ? navigator.geolocation.getCurrentPosition(p => ok(p.coords), () => ok(null), { enableHighAccuracy: true, timeout: 15000 })
     : ok(null));
 }
 let busy = false;
-async function send(type) {
+async function send(type, detail) {
   if (busy) return;
-  const d = { type, note: $('note').value };
-  if (type === '請假') d.leaveType = $('leaveType').value;
-  if (type === '請假' || type === '出差') {
-    d.start = $('start').value; d.end = $('end').value || d.start;
-    if (!d.start) { $('msg').innerText = '請選擇起始日'; return; }
+  const d = { type, detail: detail || '' };
+  if (type === '公出') d.note = $('outNote').value.trim();
+  if (type === '海外') {
+    d.note = $('abroadNote').value.trim();
+    d.start = $('start').value || todayStr; d.end = $('end').value || d.start;
     if (d.end < d.start) { $('msg').innerText = '結束日不能早於起始日'; return; }
   }
   busy = true;
   document.querySelectorAll('button').forEach(b => b.disabled = true);
-  $('msg').innerText = '取得定位中…';
   try {
-    const c = await gps();
-    if (c) { d.lat = c.latitude; d.lng = c.longitude; }
+    if (type === '公出' || type === '海外') {
+      $('msg').innerText = '取得定位中…';
+      const c = await gps();
+      if (!c) throw new Error('無法取得定位，請允許 LINE 使用位置資訊後再試');
+      d.lat = c.latitude; d.lng = c.longitude;
+    }
     $('msg').innerText = '送出中…';
     const r = await api('checkin', d);
-    $('msg').innerText = '✅ ' + type + ' 已記錄 ' + r.time + (r.address ? '\n📍 ' + r.address : (c ? '' : '\n（未取得定位）'));
-    $('note').value = '';
+    $('outNote').value = ''; $('abroadNote').value = '';
+    panel();
+    $('msg').innerText = '✅ 已回報：' + type + (detail ? ' ' + detail : '') + '（' + r.time + '）' + (r.address ? '\n📍 ' + r.address : '');
+    const me = await api('me');
+    showStatus(me.status);
   } catch (e) { $('msg').innerText = '失敗：' + e.message; }
   busy = false;
   document.querySelectorAll('button').forEach(b => b.disabled = false);

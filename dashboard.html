@@ -2,34 +2,43 @@
 <html lang="zh-Hant"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>出勤儀表板</title>
+<title>人員動態</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script src="config.js"></script>
 <script src="common.js"></script>
 <style>
 body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;margin:0;padding:12px;background:#f4f6f8;color:#111}
-.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.k{flex:1;min-width:80px;background:#fff;border-radius:10px;padding:10px;text-align:center}
-.k b{display:block;font-size:24px}
-.wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;background:#fff;font-size:14px}
-th,td{padding:6px;border-bottom:1px solid #eee;text-align:left;white-space:nowrap}
-.s-未回報{color:#dc2626;font-weight:bold}.s-遲到{color:#d97706}.s-請假{color:#6b7280}.s-公出,.s-出差{color:#2563eb}
-input,select,button{padding:8px;font-size:15px}
-#msg{white-space:pre-line}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+input,select,button{padding:8px;font-size:15px;border:1px solid #d1d5db;border-radius:8px;background:#fff}
+.card{background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.miss{border:2px solid #dc2626}
+.miss h3{color:#dc2626}
+.miss .names{color:#dc2626;font-weight:bold;line-height:1.8}
+h3{margin:0 0 8px;font-size:17px;display:flex;justify-content:space-between}
+h3 span{color:#6b7280;font-weight:normal;font-size:14px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #f0f0f0;font-size:15px}
+.row:first-of-type{border-top:0}
+.row .d{color:#6b7280;font-size:13px;text-align:right}
+.tag{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.c-樹林,.c-土城,.c-苑裡{background:#06C755}.c-公出{background:#2563EB}.c-海外{background:#7C3AED}.c-開會{background:#D97706}.c-洗手間{background:#6B7280}
+a{color:#2563eb}
+#msg{white-space:pre-line;color:#6b7280}
+.hide{display:none}
 </style></head>
 <body>
 <div class="bar">
   <input type="date" id="day" onchange="load()">
   <select id="dept" onchange="render()"><option value="">全部部門</option></select>
-  <input type="month" id="month"><button onclick="exportX()">匯出 Excel</button>
+  <a href="index.html">回報位置</a>
 </div>
-<div class="bar" id="kpi"></div>
-<div class="wrap"><table><thead><tr><th>工號</th><th>姓名</th><th>部門</th><th>狀態</th><th>說明</th><th>下班</th></tr></thead>
-<tbody id="tb"></tbody></table></div>
+<div id="board"></div>
+<div class="card hide" id="exportBox">
+  <b>匯出月報（主管／管理員）</b>
+  <div class="bar" style="margin-top:8px"><input type="month" id="month"><button onclick="exportX()">匯出 Excel</button></div>
+</div>
 <p id="msg">載入中…</p>
 <script>
-let data = [];
+let data = [], places = [];
 const t = new Date(Date.now() + 8 * 3600e3).toISOString();
 $('day').value = t.slice(0, 10); $('month').value = t.slice(0, 7);
 
@@ -42,24 +51,33 @@ initLiff().then(ok => {
 async function load() {
   try {
     const r = await api('dashboard', $('day').value);
-    data = r.list;
+    data = r.list; places = r.places;
+    $('exportBox').classList.toggle('hide', !r.canExport);
     const depts = [...new Set(data.map(x => x.dept))];
     if ($('dept').options.length === 1) depts.forEach(d => $('dept').add(new Option(d, d)));
-    $('msg').innerText = '';
+    const n = new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16);
+    $('msg').innerText = '更新時間 ' + n + '（每分鐘自動更新）';
     render();
   } catch (e) { $('msg').innerText = e.message; }
 }
 function render() {
   const list = data.filter(x => !$('dept').value || x.dept === $('dept').value);
-  const order = ['未回報', '遲到', '公出', '出差', '請假', '上班'];
-  list.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
-  $('kpi').innerHTML = ['上班', '遲到', '公出', '出差', '請假', '未回報']
-    .map(s => `<div class="k">${s}<b class="s-${s}">${list.filter(x => x.status === s).length}</b></div>`).join('')
-    + `<div class="k">總人數<b>${list.length}</b></div>`;
-  $('tb').innerHTML = list.map(x => `<tr><td>${esc(x.id)}</td><td>${esc(x.name)}</td><td>${esc(x.dept)}</td>
-    <td class="s-${esc(x.status)}">${esc(x.status)}</td>
-    <td>${x.lat ? `<a href="https://maps.google.com/?q=${encodeURIComponent(x.lat + ',' + x.lng)}" target="_blank">${esc(x.note || '地圖')}</a>` : esc(x.note)}</td>
-    <td>${esc(x.outTime)}</td></tr>`).join('');
+  const miss = list.filter(x => x.status === '未填寫');
+  let h = '<div class="card miss"><h3>未填寫<span>' + miss.length + ' / ' + list.length + ' 人</span></h3>' +
+    (miss.length ? '<div class="names">' + miss.map(x => esc(x.name)).join('、') + '</div>' : '✅ 全員已回報') + '</div>';
+  places.forEach(p => {
+    const g = list.filter(x => x.status === p);
+    if (!g.length) return;
+    g.sort((a, b) => (a.detail || '').localeCompare(b.detail || '') || (b.time || '').localeCompare(a.time || ''));
+    h += '<div class="card"><h3><span style="color:#111;font-size:17px;font-weight:bold"><i class="tag c-' + esc(p) + '"></i>' + esc(p) + '</span><span>' + g.length + ' 人</span></h3>' +
+      g.map(x => {
+        const info = [x.detail, x.until ? '至 ' + x.until : '', x.note].filter(Boolean).map(esc).join('｜');
+        const loc = x.lat ? '<a href="https://maps.google.com/?q=' + encodeURIComponent(x.lat + ',' + x.lng) + '" target="_blank">' + esc(x.address || '地圖') + '</a>' : '';
+        return '<div class="row"><div>' + esc(x.name) + ' <span style="color:#9ca3af;font-size:13px">' + esc(x.dept) + '</span></div>' +
+          '<div class="d">' + [info, loc, esc(x.time)].filter(Boolean).join('<br>') + '</div></div>';
+      }).join('') + '</div>';
+  });
+  $('board').innerHTML = h;
 }
 async function exportX() {
   $('msg').innerText = '報表產生中，約需 10–30 秒…';
