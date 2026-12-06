@@ -23,12 +23,28 @@ h3 span{color:#6b7280;font-weight:normal;font-size:14px}
 .c-樹林,.c-土城,.c-苑裡{background:#06C755}.c-公出{background:#2563EB}.c-海外{background:#7C3AED}.c-開會{background:#D97706}.c-洗手間{background:#6B7280}.c-請假{background:#DB2777}
 a{color:#2563eb}
 #msg{white-space:pre-line;color:#6b7280}
+.by{color:#B45309;font-size:12px}
+.pick{cursor:pointer}
+.admin .row:hover,.admin .nm:hover{background:#f9fafb}
+.nm{cursor:pointer;text-decoration:underline dotted}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;z-index:9}
+.sheet>.card{width:100%;max-height:85vh;overflow:auto;margin:0;border-radius:16px 16px 0 0;box-sizing:border-box}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+.grid button,.fl button,.go{color:#fff;border:0;padding:12px 0;font-size:16px}
+.fl{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.fl button{background:#D97706}
+.sub2{margin:8px 0;padding:10px;background:#f9fafb;border-radius:8px}
+.sub2 input[type=text],.sub2 input:not([type]){width:100%;box-sizing:border-box;margin:4px 0}
+.go{width:100%;margin-top:6px}
+.danger{background:#dc2626;color:#fff;border:0}
+.hint{color:#6b7280;font-size:13px}
 .hide{display:none}
 </style></head>
 <body>
 <div class="bar">
   <input type="date" id="day" onchange="load()">
   <select id="dept" onchange="render()"><option value="">全部部門</option></select>
+  <button id="refBtn" onclick="refresh()">🔄 重新整理</button>
   <a href="index.html">回報位置</a>
 </div>
 <div id="board"></div>
@@ -37,24 +53,61 @@ a{color:#2563eb}
   <div style="margin:8px 0"><a href="admin.html">人員管理（新增、修改、停用、重設綁定）</a></div>
   <b>匯出月報</b>
   <div class="bar" style="margin-top:8px"><input type="month" id="month"><button onclick="exportX()">匯出 Excel（傳到聊天室）</button></div>
+  <b>代填／清除狀態</b>
+  <div class="hint" style="margin:6px 0">查看今天時，點看板上任何人的名字，就能幫他設定或清除今天的狀態（會標示由你代填）。</div>
+  <button class="danger" onclick="clearAll()">清除所有人今天的狀態</button>
+</div>
+<div class="sheet hide" id="setBox" onclick="if(event.target===this)closeSet()">
+  <div class="card">
+    <h3><b id="setName" style="color:#111"></b><a href="javascript:closeSet()">關閉</a></h3>
+    <div class="hint" id="setNow"></div>
+    <div class="grid">
+      <button class="c-樹林" onclick="doSet('樹林')">樹林</button>
+      <button class="c-土城" onclick="doSet('土城')">土城</button>
+      <button class="c-苑裡" onclick="doSet('苑裡')">苑裡</button>
+      <button class="c-洗手間" onclick="doSet('洗手間')">洗手間</button>
+      <button class="c-開會" onclick="sub('sMeet')">開會</button>
+      <button class="c-公出" onclick="sub('sOut')">公出</button>
+      <button class="c-海外" onclick="sub('sAbroad')">海外</button>
+      <button class="c-請假" onclick="sub('sLeave')">請假</button>
+    </div>
+    <div class="sub2 hide" id="sMeet"><b>開會樓層</b>
+      <div class="fl" style="margin-top:6px">
+        <button onclick="doSet('開會','1樓')">1F</button><button onclick="doSet('開會','5樓')">5F</button><button onclick="doSet('開會','6樓')">6F</button><button onclick="doSet('開會','7樓')">7F</button><button onclick="doSet('開會','8樓')">8F</button>
+      </div></div>
+    <div class="sub2 hide" id="sOut"><b>公出地點</b><input id="sOutPlace" placeholder="例：台北客戶、新竹廠">
+      <button class="go c-公出" onclick="doSet('公出')">送出</button></div>
+    <div class="sub2 hide" id="sAbroad"><b>海外地點</b>
+      <div style="margin:6px 0"><label><input type="radio" name="sab" value="蘇州" checked onchange="sabOther()"> 蘇州</label>
+      <label><input type="radio" name="sab" value="中山" onchange="sabOther()"> 中山</label>
+      <label><input type="radio" name="sab" value="" onchange="sabOther()"> 其他</label></div>
+      <input id="sAbPlace" class="hide" placeholder="請填寫地點">
+      起<input type="date" id="sAbS"> 迄<input type="date" id="sAbE">
+      <button class="go c-海外" onclick="doSet('海外')">送出</button></div>
+    <div class="sub2 hide" id="sLeave"><b>請假期間</b><br>
+      起<input type="date" id="sLvS"> 迄<input type="date" id="sLvE">
+      <button class="go c-請假" onclick="doSet('請假')">送出</button></div>
+    <button class="danger" style="width:100%;padding:12px;margin-top:8px" onclick="clearOne()">清除此人今天的狀態</button>
+    <div class="hint" style="margin-top:6px">清除只影響今天；若在請假／海外期間，明天起會恢復顯示。</div>
+  </div>
 </div>
 <p id="msg">載入中…</p>
 <script>
-let data = [], places = [];
+let data = [], places = [], isAdmin = false, setId = '', busy = false;
 const t = new Date(Date.now() + 8 * 3600e3).toISOString();
 $('day').value = t.slice(0, 10); $('month').value = t.slice(0, 7);
 
 initLiff().then(ok => {
   if (!ok) return;
   load();
-  setInterval(load, 60000); // 每分鐘自動更新
+  setInterval(() => { if (!busy) load(); }, 60000); // 每分鐘自動更新
 }).catch(e => $('msg').innerText = '初始化失敗：' + e.message);
 
 async function load() {
   try {
     const r = await api('dashboard', $('day').value);
-    data = r.list; places = r.places;
-    $('exportBox').classList.toggle('hide', !r.canExport);
+    data = r.list; places = r.places; isAdmin = !!r.canExport;
+    $('exportBox').classList.toggle('hide', !isAdmin);
     const depts = [...new Set(data.map(x => x.dept))];
     if ($('dept').options.length === 1) depts.forEach(d => $('dept').add(new Option(d, d)));
     const n = new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16);
@@ -63,30 +116,95 @@ async function load() {
   } catch (e) {
     // 伺服器拒絕（例如帳號已停用）就清空畫面；單純網路斷線則保留舊資料
     if (!(e instanceof TypeError)) {
-      data = []; $('board').innerHTML = ''; $('exportBox').classList.add('hide');
+      data = []; $('board').innerHTML = ''; $('exportBox').classList.add('hide'); isAdmin = false; closeSet();
     }
     $('msg').innerText = e.message;
   }
 }
+function canSet() { return isAdmin && $('day').value === todayStr(); }
+function todayStr() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
 function render() {
+  const pick = canSet();
+  $('board').classList.toggle('admin', pick);
   const list = data.filter(x => !$('dept').value || x.dept === $('dept').value);
   const miss = list.filter(x => x.status === '未填寫');
   let h = '<div class="card miss"><h3>未填寫<span>' + miss.length + ' / ' + list.length + ' 人</span></h3>' +
-    (miss.length ? '<div class="names">' + miss.map(x => esc(x.name)).join('、') + '</div>' : '✅ 全員已回報') + '</div>';
+    (miss.length ? '<div class="names">' + miss.map(x => pick ? '<span class="nm" data-id="' + esc(x.id) + '">' + esc(x.name) + '</span>' : esc(x.name)).join('、') + '</div>' : '✅ 全員已回報') + '</div>';
   places.forEach(p => {
     const g = list.filter(x => x.status === p);
     if (!g.length) return;
     g.sort((a, b) => (a.detail || '').localeCompare(b.detail || '') || (b.time || '').localeCompare(a.time || ''));
     h += '<div class="card"><h3><span style="color:#111;font-size:17px;font-weight:bold"><i class="tag c-' + esc(p) + '"></i>' + esc(p) + '</span><span>' + g.length + ' 人</span></h3>' +
       g.map(x => {
-        const info = [x.detail, x.until ? '至 ' + x.until : '', x.note].filter(Boolean).map(esc).join('｜');
+        const info = [x.detail, x.until ? '至 ' + x.until : '', x.note].filter(Boolean).map(esc).join('｜') +
+          (x.by ? ' <span class="by">（管理員' + esc(x.by) + '代填）</span>' : '');
         const loc = x.lat ? '<a href="https://maps.google.com/?q=' + encodeURIComponent(x.lat + ',' + x.lng) + '" target="_blank">' + esc(x.address || '地圖') + '</a>' : '';
-        return '<div class="row"><div>' + esc(x.name) + ' <span style="color:#9ca3af;font-size:13px">' + esc(x.dept) + '</span></div>' +
+        return '<div class="row' + (pick ? ' pick' : '') + '"' + (pick ? ' data-id="' + esc(x.id) + '"' : '') + '><div>' + esc(x.name) + ' <span style="color:#9ca3af;font-size:13px">' + esc(x.dept) + '</span></div>' +
           '<div class="d">' + [info, loc, esc(x.time)].filter(Boolean).join('<br>') + '</div></div>';
       }).join('') + '</div>';
   });
   $('board').innerHTML = h;
 }
+async function refresh() {
+  $('refBtn').disabled = true; $('refBtn').innerText = '更新中…';
+  await load();
+  $('refBtn').disabled = false; $('refBtn').innerText = '🔄 重新整理';
+}
+
+// ---------- 管理員代填／清除 ----------
+$('board').addEventListener('click', e => {
+  const t = e.target.closest('[data-id]');
+  if (t && canSet()) openSet(t.dataset.id);
+});
+function openSet(id) {
+  const x = data.find(y => y.id === id); if (!x) return;
+  setId = id;
+  $('setName').innerText = x.name + '（' + x.dept + '）';
+  $('setNow').innerText = '目前：' + (x.status === '未填寫' ? '未填寫' : [x.status, x.detail, x.until ? '至 ' + x.until : ''].filter(Boolean).join(' '));
+  ['sAbS', 'sAbE', 'sLvS', 'sLvE'].forEach(k => $(k).value = todayStr());
+  $('sOutPlace').value = ''; $('sAbPlace').value = '';
+  sub(); $('setBox').classList.remove('hide');
+}
+function closeSet() { setId = ''; $('setBox').classList.add('hide'); }
+function sub(id) { ['sMeet', 'sOut', 'sAbroad', 'sLeave'].forEach(k => $(k).classList.toggle('hide', k !== id)); }
+function sabOther() { $('sAbPlace').classList.toggle('hide', document.querySelector('input[name=sab]:checked').value !== ''); }
+async function adminRun(fn, okMsg) {
+  if (busy) return;
+  busy = true;
+  const btns = document.querySelectorAll('#setBox button, #exportBox button');
+  btns.forEach(b => b.disabled = true);
+  try { await fn(); closeSet(); $('msg').innerText = okMsg(); await load(); $('msg').innerText = okMsg(); }
+  catch (e) { alert('失敗：' + e.message); }
+  btns.forEach(b => b.disabled = false);
+  busy = false;
+}
+function doSet(type, detail) {
+  const x = data.find(y => y.id === setId); if (!x) return;
+  const d = { type, detail: detail || '' };
+  if (type === '公出') d.detail = $('sOutPlace').value.trim();
+  if (type === '海外') d.detail = document.querySelector('input[name=sab]:checked').value || $('sAbPlace').value.trim();
+  if (type === '海外' || type === '請假') {
+    const [a, b] = type === '海外' ? ['sAbS', 'sAbE'] : ['sLvS', 'sLvE'];
+    d.start = $(a).value || todayStr(); d.end = $(b).value || d.start;
+    if (d.end < d.start) { alert('結束日不能早於起始日'); return; }
+  }
+  if ((type === '公出' || type === '海外') && !d.detail) { alert('請填寫' + type + '地點'); return; }
+  adminRun(() => api('adminSet', x.id, d), () => '✅ 已幫 ' + x.name + ' 設定為「' + type + (d.detail ? ' ' + d.detail : '') + '」');
+}
+function clearOne() {
+  const x = data.find(y => y.id === setId); if (!x) return;
+  if (x.status === '未填寫') { alert(x.name + ' 今天本來就是未填寫'); return; }
+  if (!confirm('確定清除 ' + x.name + ' 今天的狀態？')) return;
+  adminRun(() => api('adminClear', x.id), () => '✅ 已清除 ' + x.name + ' 今天的狀態');
+}
+function clearAll() {
+  if ($('day').value !== todayStr()) { $('day').value = todayStr(); }
+  if (!confirm('確定清除「所有人」今天的狀態？\n所有人都會變回未填寫，需要重新回報。')) return;
+  if (!confirm('再確認一次：真的要清除所有人今天的狀態嗎？')) return;
+  let n = 0;
+  adminRun(async () => { n = (await api('adminClear', '*')).n; }, () => '✅ 已清除 ' + n + ' 人今天的狀態');
+}
+
 async function exportX() {
   const m = $('month').value;
   if (!m) { $('msg').innerText = '請選擇月份'; return; }
