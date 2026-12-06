@@ -38,6 +38,11 @@ a{color:#2563eb}
 .go{width:100%;margin-top:6px}
 .danger{background:#dc2626;color:#fff;border:0}
 .hint{color:#6b7280;font-size:13px}
+.dlg{z-index:10;align-items:center;justify-content:center}
+.dlg>.card{width:auto;min-width:260px;max-width:340px;margin:24px;border-radius:16px;text-align:center}
+.dlg .t{font-size:18px;font-weight:bold;margin:6px 0 8px}
+.dlg .btns{display:flex;gap:10px;margin-top:14px}
+.dlg .btns button{flex:1;padding:11px 0;font-size:16px}
 .hide{display:none}
 </style></head>
 <body>
@@ -89,6 +94,13 @@ a{color:#2563eb}
       <button class="go c-請假" onclick="doSet('請假')">送出</button></div>
     <button class="danger" style="width:100%;padding:12px;margin-top:8px" onclick="clearOne()">清除此人今天的狀態</button>
     <div class="hint" style="margin-top:6px">清除只影響今天；若在請假／海外期間，明天起會恢復顯示。</div>
+  </div>
+</div>
+<div class="sheet dlg hide" id="dlg">
+  <div class="card">
+    <div class="t" id="dlgT"></div>
+    <div class="hint" id="dlgB" style="white-space:pre-line"></div>
+    <div class="btns"><button id="dlgNo">取消</button><button id="dlgYes" class="danger">確認</button></div>
   </div>
 </div>
 <p id="msg">載入中…</p>
@@ -151,6 +163,21 @@ async function refresh() {
   $('refBtn').disabled = false; $('refBtn').innerText = '🔄 重新整理';
 }
 
+// ---------- 自訂對話框（不顯示網址） ----------
+function dialog(title, body, yesText, danger) {
+  return new Promise(res => {
+    $('dlgT').innerText = title; $('dlgB').innerText = body || '';
+    $('dlgYes').innerText = yesText || '確認';
+    $('dlgYes').className = danger ? 'danger' : 'c-樹林';
+    $('dlgNo').classList.toggle('hide', !danger);
+    const done = v => { $('dlg').classList.add('hide'); res(v); };
+    $('dlgYes').onclick = () => done(true);
+    $('dlgNo').onclick = () => done(false);
+    $('dlg').classList.remove('hide');
+  });
+}
+const notice = (title, body) => dialog(title, body, '知道了', false);
+
 // ---------- 管理員代填／清除 ----------
 $('board').addEventListener('click', e => {
   const t = e.target.closest('[data-id]');
@@ -174,7 +201,7 @@ async function adminRun(fn, okMsg) {
   const btns = document.querySelectorAll('#setBox button, #exportBox button');
   btns.forEach(b => b.disabled = true);
   try { await fn(); closeSet(); $('msg').innerText = okMsg(); await load(); $('msg').innerText = okMsg(); }
-  catch (e) { alert('失敗：' + e.message); }
+  catch (e) { notice('失敗', e.message); }
   btns.forEach(b => b.disabled = false);
   busy = false;
 }
@@ -186,21 +213,20 @@ function doSet(type, detail) {
   if (type === '海外' || type === '請假') {
     const [a, b] = type === '海外' ? ['sAbS', 'sAbE'] : ['sLvS', 'sLvE'];
     d.start = $(a).value || todayStr(); d.end = $(b).value || d.start;
-    if (d.end < d.start) { alert('結束日不能早於起始日'); return; }
+    if (d.end < d.start) { notice('結束日不能早於起始日'); return; }
   }
-  if ((type === '公出' || type === '海外') && !d.detail) { alert('請填寫' + type + '地點'); return; }
+  if ((type === '公出' || type === '海外') && !d.detail) { notice('請填寫' + type + '地點'); return; }
   adminRun(() => api('adminSet', x.id, d), () => '✅ 已幫 ' + x.name + ' 設定為「' + type + (d.detail ? ' ' + d.detail : '') + '」');
 }
-function clearOne() {
+async function clearOne() {
   const x = data.find(y => y.id === setId); if (!x) return;
-  if (x.status === '未填寫') { alert(x.name + ' 今天本來就是未填寫'); return; }
-  if (!confirm('確定清除 ' + x.name + ' 今天的狀態？')) return;
+  if (x.status === '未填寫') { notice(x.name + ' 今天本來就是未填寫'); return; }
+  if (!await dialog('確認清除？', x.name + ' 今天的狀態會變回「未填寫」', '確認清除', true)) return;
   adminRun(() => api('adminClear', x.id), () => '✅ 已清除 ' + x.name + ' 今天的狀態');
 }
-function clearAll() {
+async function clearAll() {
   if ($('day').value !== todayStr()) { $('day').value = todayStr(); }
-  if (!confirm('確定清除「所有人」今天的狀態？\n所有人都會變回未填寫，需要重新回報。')) return;
-  if (!confirm('再確認一次：真的要清除所有人今天的狀態嗎？')) return;
+  if (!await dialog('確認清除？', '「所有人」今天的狀態都會變回「未填寫」，需要重新回報。', '確認清除', true)) return;
   let n = 0;
   adminRun(async () => { n = (await api('adminClear', '*')).n; }, () => '✅ 已清除 ' + n + ' 人今天的狀態');
 }
