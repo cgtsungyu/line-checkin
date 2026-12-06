@@ -109,7 +109,7 @@ a{color:#2563eb}
 </div>
 <p id="msg">載入中…</p>
 <script>
-let data = [], places = [], isAdmin = false, scope = '', setId = '', busy = false;
+let data = [], places = [], isAdmin = false, scope = [], setId = '', busy = false;
 const t = new Date(Date.now() + 8 * 3600e3).toISOString();
 $('day').value = t.slice(0, 10); $('month').value = t.slice(0, 7);
 
@@ -123,10 +123,10 @@ async function load() {
   try {
     const r = await api('dashboard', $('day').value);
     data = r.list; places = r.places; isAdmin = !!r.canExport;
-    scope = r.editScope || (isAdmin ? '*' : '');
+    scope = r.editScope === '*' || isAdmin ? '*' : [].concat(r.editScope || []).filter(Boolean);
     $('exportBox').classList.toggle('hide', !isAdmin);
-    $('mgrBox').classList.toggle('hide', !scope || scope === '*');
-    $('mgrDept').innerText = scope && scope !== '*' ? '「' + scope + '」' : '';
+    $('mgrBox').classList.toggle('hide', scope === '*' || !scope.length);
+    $('mgrDept').innerText = scope !== '*' && scope.length ? '「' + scope.join('、') + '」' : '';
     const depts = [...new Set(data.map(x => x.dept))];
     if ($('dept').options.length === 1) depts.forEach(d => $('dept').add(new Option(d, d)));
     const n = new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16);
@@ -135,13 +135,13 @@ async function load() {
   } catch (e) {
     // 伺服器拒絕（例如帳號已停用）就清空畫面；單純網路斷線則保留舊資料
     if (!(e instanceof TypeError)) {
-      data = []; $('board').innerHTML = ''; $('exportBox').classList.add('hide'); $('mgrBox').classList.add('hide'); isAdmin = false; scope = ''; closeSet();
+      data = []; $('board').innerHTML = ''; $('exportBox').classList.add('hide'); $('mgrBox').classList.add('hide'); isAdmin = false; scope = []; closeSet();
     }
     $('msg').innerText = e.message;
   }
 }
-function canSet() { return !!scope && $('day').value === todayStr(); }
-function canEdit(x) { return canSet() && (scope === '*' || x.dept === scope); }
+function canSet() { return (scope === '*' || scope.length > 0) && $('day').value === todayStr(); }
+function canEdit(x) { return canSet() && (scope === '*' || scope.indexOf(x.dept) >= 0); }
 function todayStr() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
 function render() {
   $('board').classList.toggle('admin', canSet());

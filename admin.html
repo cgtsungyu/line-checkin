@@ -20,6 +20,7 @@ button:disabled{opacity:.5}
 .sub{color:#6b7280;font-size:13px}
 .tag{font-size:12px;padding:2px 6px;border-radius:6px;background:#e5e7eb;margin-left:4px}
 .tag.ok{background:#dcfce7;color:#166534}.tag.off{background:#fee2e2;color:#991b1b}.tag.admin{background:#dbeafe;color:#1e40af}.tag.mgr{background:#fef3c7;color:#92400e}
+.chk{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.chk label{display:flex;align-items:center;gap:4px;padding:6px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:15px}.chk input{width:auto;margin:0}
 .off-row{opacity:.55}
 .hide{display:none}
 #msg{white-space:pre-line;font-weight:bold;color:#065f46}
@@ -42,9 +43,13 @@ button:disabled{opacity:.5}
   <h3 id="formTitle">新增人員</h3>
   工號<input id="fId" autocomplete="off">
   姓名<input id="fName" autocomplete="off">
-  部門<input id="fDept" list="depts" autocomplete="off"><datalist id="depts"></datalist>
-  角色<select id="fRole"></select>
-  <div class="sub" style="margin:-4px 0 8px">主管：可在人員動態幫「同部門」的人代填或清除今天的狀態</div>
+  部門<input id="fDept" list="depts" autocomplete="off" oninput="mgrUI()"><datalist id="depts"></datalist>
+  角色<select id="fRole" onchange="mgrUI()"></select>
+  <div class="sub" style="margin:-4px 0 8px">主管：可在人員動態幫管轄部門的人代填或清除今天的狀態</div>
+  <div class="hide" id="mgrBox">
+    管轄部門<span class="sub">（自己的部門一定包含，可再勾其他部門）</span>
+    <div id="mgrList" class="chk"></div>
+  </div>
   <div class="btns">
     <button id="saveBtn" onclick="save()">新增</button>
     <button class="gray hide" id="cancelBtn" onclick="resetForm()">取消修改</button>
@@ -84,7 +89,9 @@ async function load() {
     const r = await api('staffList');
     data = r.list; meId = r.me;
     if (!$('fRole').options.length) r.roles.forEach(x => $('fRole').add(new Option(x, x)));
-    $('depts').innerHTML = [...new Set(data.map(x => x.dept).filter(Boolean))].map(d => '<option value="' + esc(d) + '">').join('');
+    allDepts = [...new Set(data.map(x => x.dept).filter(Boolean))];
+    $('depts').innerHTML = allDepts.map(d => '<option value="' + esc(d) + '">').join('');
+    mgrUI();
     $('main').classList.remove('hide'); $('listBox').classList.remove('hide');
     render();
   } catch (e) { say(e.message, true); }
@@ -98,13 +105,25 @@ function render() {
     '<div class="row' + (x.active ? '' : ' off-row') + '"><div><b>' + esc(x.name) + '</b> <span class="sub">' + esc(x.id) + '</span>' +
     (x.role === '管理員' ? '<span class="tag admin">管理員</span>' : x.role === '主管' ? '<span class="tag mgr">主管</span>' : '') +
     (!x.active ? '<span class="tag off">已停用</span>' : x.bound ? '<span class="tag ok">已綁定</span>' : '<span class="tag">未綁定</span>') +
-    '<div class="sub">' + esc(x.dept) + (x.bound ? '' : '｜驗證碼 ' + esc(x.code)) + '</div></div>' +
+    '<div class="sub">' + esc(x.dept) + (x.role === '主管' && x.mdepts && x.mdepts.length ? '｜另管 ' + esc(x.mdepts.join('、')) : '') + (x.bound ? '' : '｜驗證碼 ' + esc(x.code)) + '</div></div>' +
     '<button class="gray" onclick="edit(\'' + esc(x.id) + '\')">修改</button></div>').join('') || '<div class="sub">沒有符合的人員</div>';
+}
+// 主管的管轄部門勾選（自己的部門固定勾選、不能取消）
+let allDepts = [];
+function mgrUI(sel) {
+  const on = $('fRole').value === '主管';
+  $('mgrBox').classList.toggle('hide', !on);
+  if (!on) return;
+  const own = $('fDept').value.trim();
+  const cur = sel || [...document.querySelectorAll('#mgrList input:checked')].map(c => c.value);
+  const list = [...new Set(allDepts.concat(own ? [own] : [], cur))];
+  $('mgrList').innerHTML = list.map(d => '<label><input type="checkbox" value="' + esc(d) + '"' +
+    (d === own ? ' checked disabled' : cur.indexOf(d) >= 0 ? ' checked' : '') + '>' + esc(d) + '</label>').join('');
 }
 function resetForm() {
   editing = null;
   ['fId', 'fName', 'fDept'].forEach(k => $(k).value = '');
-  $('fRole').value = '員工'; $('fId').disabled = false;
+  $('fRole').value = '員工'; $('fId').disabled = false; mgrUI([]);
   $('formTitle').innerText = '新增人員'; $('saveBtn').innerText = '新增';
   $('cancelBtn').classList.add('hide'); $('moreBtns').classList.add('hide');
 }
@@ -112,7 +131,7 @@ function edit(id) {
   const x = data.find(y => y.id === id); if (!x) return;
   editing = x;
   $('fId').value = x.id; $('fId').disabled = true;
-  $('fName').value = x.name; $('fDept').value = x.dept; $('fRole').value = x.role;
+  $('fName').value = x.name; $('fDept').value = x.dept; $('fRole').value = x.role; mgrUI(x.mdepts || []);
   $('formTitle').innerText = '修改：' + x.name; $('saveBtn').innerText = '儲存';
   $('cancelBtn').classList.remove('hide');
   const self = x.id === meId;
@@ -129,7 +148,8 @@ async function run(fn) {
 }
 function save() {
   run(async () => {
-    const p = { id: $('fId').value.trim(), name: $('fName').value.trim(), dept: $('fDept').value.trim(), role: $('fRole').value };
+    const p = { id: $('fId').value.trim(), name: $('fName').value.trim(), dept: $('fDept').value.trim(), role: $('fRole').value,
+      mdepts: [...document.querySelectorAll('#mgrList input:checked:not(:disabled)')].map(c => c.value) };
     const r = await api('staffSave', p, !editing);
     if (editing) say('✅ 已更新 ' + esc(p.name));
     else say('✅ 已新增 ' + esc(p.name) + '（' + esc(r.id) + '）<br>驗證碼：<span class="code">' + esc(r.code) + '</span><br><span class="sub">請把工號與驗證碼私下交給本人</span>');
