@@ -25,6 +25,12 @@ button:disabled{opacity:.5}
 #msg{white-space:pre-line;font-weight:bold;color:#065f46}
 #msg.err{color:#dc2626}
 .code{font-size:22px;letter-spacing:2px;font-weight:bold}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:10}
+.dlg>.card{min-width:260px;max-width:340px;margin:24px;border-radius:16px;text-align:center}
+.dlg .t{font-size:18px;font-weight:bold;margin:6px 0 8px}
+.dlg .btns{margin-top:14px}
+.dlg .btns button{flex:1;padding:11px 0;font-size:16px}
+.dlg.hide{display:none}
 </style></head>
 <body>
 <div class="card" style="display:flex;justify-content:space-between;align-items:center">
@@ -53,6 +59,13 @@ button:disabled{opacity:.5}
   <input id="q" placeholder="搜尋工號、姓名、部門" oninput="render()">
   <label class="sub"><input type="checkbox" id="showOff" style="width:auto" onchange="render()"> 顯示已停用</label>
   <div id="list"></div>
+</div>
+<div class="dlg hide" id="dlg">
+  <div class="card">
+    <div class="t" id="dlgT"></div>
+    <div class="sub" id="dlgB" style="white-space:pre-line"></div>
+    <div class="btns"><button class="gray" id="dlgNo">取消</button><button class="red" id="dlgYes">確認</button></div>
+  </div>
 </div>
 <script>
 let data = [], meId = '', editing = null;
@@ -122,18 +135,29 @@ function save() {
     resetForm(); await load();
   });
 }
-function toggleActive() {
+// 自訂確認視窗（不顯示網址）
+function dialog(title, body, yesText) {
+  return new Promise(res => {
+    $('dlgT').innerText = title; $('dlgB').innerText = body || '';
+    $('dlgYes').innerText = yesText || '確認';
+    const done = v => { $('dlg').classList.add('hide'); res(v); };
+    $('dlgYes').onclick = () => done(true);
+    $('dlgNo').onclick = () => done(false);
+    $('dlg').classList.remove('hide');
+  });
+}
+async function toggleActive() {
   const x = editing; if (!x) return;
-  if (x.active && !confirm('確定停用 ' + x.name + '？\n停用後無法使用，也不會出現在看板，過去紀錄會保留。')) return;
+  if (x.active && !await dialog('確認停用？', x.name + ' 停用後無法使用，也不會出現在看板，過去紀錄會保留。', '確認停用')) return;
   run(async () => {
     await api('staffActive', x.id, !x.active);
     say('✅ 已' + (x.active ? '停用 ' : '重新啟用 ') + esc(x.name));
     resetForm(); await load();
   });
 }
-function resetBind() {
+async function resetBind() {
   const x = editing; if (!x) return;
-  if (!confirm('確定重設 ' + x.name + ' 的綁定？\n原本的 LINE 帳號會解除綁定，並產生新的驗證碼。')) return;
+  if (!await dialog('確認重設綁定？', x.name + ' 原本的 LINE 帳號會解除綁定，並產生新的驗證碼。', '確認重設')) return;
   run(async () => {
     const r = await api('staffReset', x.id);
     say('✅ 已重設 ' + esc(x.name) + ' 的綁定<br>新驗證碼：<span class="code">' + esc(r.code) + '</span>');
