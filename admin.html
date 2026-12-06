@@ -19,7 +19,7 @@ button:disabled{opacity:.5}
 .row:first-child{border-top:0}
 .sub{color:#6b7280;font-size:13px}
 .tag{font-size:12px;padding:2px 6px;border-radius:6px;background:#e5e7eb;margin-left:4px}
-.tag.ok{background:#dcfce7;color:#166534}.tag.off{background:#fee2e2;color:#991b1b}.tag.admin{background:#dbeafe;color:#1e40af}
+.tag.ok{background:#dcfce7;color:#166534}.tag.off{background:#fee2e2;color:#991b1b}.tag.admin{background:#dbeafe;color:#1e40af}.tag.mgr{background:#fef3c7;color:#92400e}
 .off-row{opacity:.55}
 .hide{display:none}
 #msg{white-space:pre-line;font-weight:bold;color:#065f46}
@@ -44,6 +44,7 @@ button:disabled{opacity:.5}
   姓名<input id="fName" autocomplete="off">
   部門<input id="fDept" list="depts" autocomplete="off"><datalist id="depts"></datalist>
   角色<select id="fRole"></select>
+  <div class="sub" style="margin:-4px 0 8px">主管：可在人員動態幫「同部門」的人代填或清除今天的狀態</div>
   <div class="btns">
     <button id="saveBtn" onclick="save()">新增</button>
     <button class="gray hide" id="cancelBtn" onclick="resetForm()">取消修改</button>
@@ -95,7 +96,7 @@ function render() {
   $('count').innerText = '（' + data.filter(x => x.active).length + ' 人在職）';
   $('list').innerHTML = list.map(x =>
     '<div class="row' + (x.active ? '' : ' off-row') + '"><div><b>' + esc(x.name) + '</b> <span class="sub">' + esc(x.id) + '</span>' +
-    (x.role === '管理員' ? '<span class="tag admin">管理員</span>' : '') +
+    (x.role === '管理員' ? '<span class="tag admin">管理員</span>' : x.role === '主管' ? '<span class="tag mgr">主管</span>' : '') +
     (!x.active ? '<span class="tag off">已停用</span>' : x.bound ? '<span class="tag ok">已綁定</span>' : '<span class="tag">未綁定</span>') +
     '<div class="sub">' + esc(x.dept) + (x.bound ? '' : '｜驗證碼 ' + esc(x.code)) + '</div></div>' +
     '<button class="gray" onclick="edit(\'' + esc(x.id) + '\')">修改</button></div>').join('') || '<div class="sub">沒有符合的人員</div>';

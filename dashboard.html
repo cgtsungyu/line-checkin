@@ -62,6 +62,10 @@ a{color:#2563eb}
   <div class="hint" style="margin:6px 0">查看今天時，點看板上任何人的名字，就能幫他設定或清除今天的狀態（會標示由你代填）。</div>
   <button class="danger" onclick="clearAll()">清除所有人今天的狀態</button>
 </div>
+<div class="card hide" id="mgrBox">
+  <b>主管功能</b>
+  <div class="hint" style="margin:6px 0">查看今天時，點看板上<span id="mgrDept"></span>同仁的名字，就能幫他設定或清除今天的狀態（會標示由你代填）。</div>
+</div>
 <div class="sheet hide" id="setBox" onclick="if(event.target===this)closeSet()">
   <div class="card">
     <h3><b id="setName" style="color:#111"></b><a href="javascript:closeSet()">關閉</a></h3>
@@ -105,7 +109,7 @@ a{color:#2563eb}
 </div>
 <p id="msg">載入中…</p>
 <script>
-let data = [], places = [], isAdmin = false, setId = '', busy = false;
+let data = [], places = [], isAdmin = false, scope = '', setId = '', busy = false;
 const t = new Date(Date.now() + 8 * 3600e3).toISOString();
 $('day').value = t.slice(0, 10); $('month').value = t.slice(0, 7);
 
@@ -119,7 +123,10 @@ async function load() {
   try {
     const r = await api('dashboard', $('day').value);
     data = r.list; places = r.places; isAdmin = !!r.canExport;
+    scope = r.editScope || (isAdmin ? '*' : '');
     $('exportBox').classList.toggle('hide', !isAdmin);
+    $('mgrBox').classList.toggle('hide', !scope || scope === '*');
+    $('mgrDept').innerText = scope && scope !== '*' ? '「' + scope + '」' : '';
     const depts = [...new Set(data.map(x => x.dept))];
     if ($('dept').options.length === 1) depts.forEach(d => $('dept').add(new Option(d, d)));
     const n = new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16);
@@ -128,20 +135,20 @@ async function load() {
   } catch (e) {
     // 伺服器拒絕（例如帳號已停用）就清空畫面；單純網路斷線則保留舊資料
     if (!(e instanceof TypeError)) {
-      data = []; $('board').innerHTML = ''; $('exportBox').classList.add('hide'); isAdmin = false; closeSet();
+      data = []; $('board').innerHTML = ''; $('exportBox').classList.add('hide'); $('mgrBox').classList.add('hide'); isAdmin = false; scope = ''; closeSet();
     }
     $('msg').innerText = e.message;
   }
 }
-function canSet() { return isAdmin && $('day').value === todayStr(); }
+function canSet() { return !!scope && $('day').value === todayStr(); }
+function canEdit(x) { return canSet() && (scope === '*' || x.dept === scope); }
 function todayStr() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
 function render() {
-  const pick = canSet();
-  $('board').classList.toggle('admin', pick);
+  $('board').classList.toggle('admin', canSet());
   const list = data.filter(x => !$('dept').value || x.dept === $('dept').value);
   const miss = list.filter(x => x.status === '未填寫');
   let h = '<div class="card miss"><h3>未填寫<span>' + miss.length + ' / ' + list.length + ' 人</span></h3>' +
-    (miss.length ? '<div class="names">' + miss.map(x => pick ? '<span class="nm" data-id="' + esc(x.id) + '">' + esc(x.name) + '</span>' : esc(x.name)).join('、') + '</div>' : '✅ 全員已回報') + '</div>';
+    (miss.length ? '<div class="names">' + miss.map(x => canEdit(x) ? '<span class="nm" data-id="' + esc(x.id) + '">' + esc(x.name) + '</span>' : esc(x.name)).join('、') + '</div>' : '✅ 全員已回報') + '</div>';
   places.forEach(p => {
     const g = list.filter(x => x.status === p);
     if (!g.length) return;
@@ -149,8 +156,9 @@ function render() {
     h += '<div class="card"><h3><span style="color:#111;font-size:17px;font-weight:bold"><i class="tag c-' + esc(p) + '"></i>' + esc(p) + '</span><span>' + g.length + ' 人</span></h3>' +
       g.map(x => {
         const info = [x.detail, x.until ? '至 ' + x.until : '', x.note].filter(Boolean).map(esc).join('｜') +
-          (x.by ? ' <span class="by">（管理員' + esc(x.by) + '代填）</span>' : '');
+          (x.by ? ' <span class="by">（' + esc(x.byRole || '管理員') + esc(x.by) + '代填）</span>' : '');
         const loc = x.lat ? '<a href="https://maps.google.com/?q=' + encodeURIComponent(x.lat + ',' + x.lng) + '" target="_blank">' + esc(x.address || '地圖') + '</a>' : '';
+        const pick = canEdit(x);
         return '<div class="row' + (pick ? ' pick' : '') + '"' + (pick ? ' data-id="' + esc(x.id) + '"' : '') + '><div>' + esc(x.name) + ' <span style="color:#9ca3af;font-size:13px">' + esc(x.dept) + '</span></div>' +
           '<div class="d">' + [info, loc, esc(x.time)].filter(Boolean).join('<br>') + '</div></div>';
       }).join('') + '</div>';
@@ -178,10 +186,11 @@ function dialog(title, body, yesText, danger) {
 }
 const notice = (title, body) => dialog(title, body, '知道了', false);
 
-// ---------- 管理員代填／清除 ----------
+// ---------- 管理員／主管代填、清除 ----------
 $('board').addEventListener('click', e => {
   const t = e.target.closest('[data-id]');
-  if (t && canSet()) openSet(t.dataset.id);
+  const x = t && data.find(y => y.id === t.dataset.id);
+  if (x && canEdit(x)) openSet(x.id);
 });
 function openSet(id) {
   const x = data.find(y => y.id === id); if (!x) return;

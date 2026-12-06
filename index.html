@@ -116,7 +116,7 @@ function showStatus(s) {
   const miss = s.status === '未填寫';
   $('now').className = 'now' + (miss ? ' miss' : '');
   $('now').innerText = miss ? '今天尚未回報' : s.status + (s.detail ? ' ' + s.detail : '');
-  $('nowSub').innerText = [s.time ? '更新 ' + s.time : '', s.until ? '至 ' + s.until : '', s.note, s.address, s.by ? '管理員' + s.by + '代填' : ''].filter(Boolean).join('｜');
+  $('nowSub').innerText = [s.time ? '更新 ' + s.time : '', s.until ? '至 ' + s.until : '', s.note, s.address, s.by ? (s.byRole || '管理員') + s.by + '代填' : ''].filter(Boolean).join('｜');
 }
 async function bind() {
   try { show(await api('bind', $('empId').value.trim(), $('code').value.trim())); $('msg').innerText = '綁定成功'; }
