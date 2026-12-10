@@ -66,6 +66,11 @@ button:disabled{opacity:.5}
   <label class="sub"><input type="checkbox" id="showOff" style="width:auto" onchange="render()"> 顯示已停用</label>
   <div id="list"></div>
 </div>
+<div class="card hide" id="grpBox">
+  <h3>LINE 群組</h3>
+  <div class="sub">IBU躲貓貓被加入群組時，會先私訊核准人決定。只有「已核准」的群組，管理員或主管 @IBU躲貓貓 才會發出未填寫名單。</div>
+  <div id="grpList"></div>
+</div>
 <div class="dlg hide" id="dlg">
   <div class="card">
     <div class="t" id="dlgT"></div>
@@ -94,8 +99,28 @@ async function load() {
     mgrUI();
     $('main').classList.remove('hide'); $('listBox').classList.remove('hide');
     render();
+    loadGroups();
   } catch (e) { say(e.message, true); }
 }
+const GTAG = { '已核准': 'ok', '待核准': 'mgr', '已拒絕': 'off', '已取消': 'off', '已離開': '' };
+async function loadGroups() {
+  try {
+    const gs = await api('groupList');
+    $('grpBox').classList.remove('hide');
+    $('grpList').innerHTML = gs.length ? gs.map(g => '<div class="row"><div><b>' + esc(g.name) + '</b><span class="tag ' + (GTAG[g.status] || '') + '">' + esc(g.status) + '</span>' +
+      '<div class="sub">' + esc(g.time) + (g.by ? '｜' + esc(g.by) : '') + '</div></div>' +
+      (g.status === '已核准' || g.status === '待核准' ? '<button class="red" data-gid="' + esc(g.id) + '" data-gname="' + esc(g.name) + '">取消並退出</button>' : '') + '</div>').join('')
+      : '<div class="sub" style="margin-top:8px">目前沒有群組紀錄。</div>';
+  } catch (e) { $('grpBox').classList.remove('hide'); $('grpList').innerHTML = '<div class="sub">' + esc(e.message) + '</div>'; }
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-gid]'); if (!b) return;
+  if (!await dialog('取消群組？', '「' + b.dataset.gname + '」取消後，IBU躲貓貓會退出該群組。之後若再被加入，會重新請核准人決定。', '確認取消')) return;
+  b.disabled = true;
+  try { await api('groupRevoke', b.dataset.gid); say('✅ 已取消群組「' + esc(b.dataset.gname) + '」'); }
+  catch (err) { say(err.message, true); }
+  loadGroups();
+});
 function render() {
   const q = $('q').value.trim().toLowerCase();
   const list = data.filter(x => ($('showOff').checked || x.active) &&
