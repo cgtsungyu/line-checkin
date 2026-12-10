@@ -90,6 +90,9 @@ input,textarea{width:100%;padding:10px;margin:4px 0 10px;font-size:16px;box-sizi
     <div class="sub">期間內每天自動顯示「請假」，不用每天重填。提早回來只要改回報其他地點即可。</div>
     起始日<input type="date" id="lvStart">
     結束日<input type="date" id="lvEnd">
+    請假事由（必填，最多 10 字）<span id="lvCnt" style="float:right;color:#9ca3af">0/10</span>
+    <input id="lvReason" maxlength="10" placeholder="例如：特休、病假、家中有事" oninput="$('lvCnt').innerText = [...this.value].length + '/10'">
+    <div class="sub">事由只有管理員與你的主管看得到。</div>
     <button class="p-請假" onclick="send('請假')">送出</button>
     <button class="back" onclick="panel()">返回</button>
   </div>
@@ -116,7 +119,7 @@ function showStatus(s) {
   const miss = s.status === '未填寫';
   $('now').className = 'now' + (miss ? ' miss' : '');
   $('now').innerText = miss ? '今天尚未回報' : s.status + (s.detail ? ' ' + s.detail : '');
-  $('nowSub').innerText = [s.time ? '更新 ' + s.time : '', s.until ? '至 ' + s.until : '', s.note, s.address, s.by ? (s.byRole || '管理員') + s.by + '代填' : ''].filter(Boolean).join('｜');
+  $('nowSub').innerText = [s.time ? '更新 ' + s.time : '', s.until ? '至 ' + s.until : '', s.reason ? '事由：' + s.reason : '', s.note, s.address, s.by ? (s.byRole || '管理員') + s.by + '代填' : ''].filter(Boolean).join('｜');
 }
 async function bind() {
   try { show(await api('bind', $('empId').value.trim(), $('code').value.trim())); $('msg').innerText = '綁定成功'; }
@@ -144,12 +147,17 @@ async function send(type, detail) {
     if (d.end < d.start) { $('msg').innerText = '結束日不能早於起始日'; return; }
   }
   if ((type === '公出' || type === '海外') && !d.detail) { $('msg').innerText = '請填寫' + type + '地點'; return; }
+  if (type === '請假') {
+    d.reason = $('lvReason').value.trim();
+    if (!d.reason) { $('msg').innerText = '請填寫請假事由'; return; }
+    if ([...d.reason].length > 10) { $('msg').innerText = '請假事由最多 10 個字'; return; }
+  }
   busy = true;
   document.querySelectorAll('button').forEach(b => b.disabled = true);
   try {
     $('msg').innerText = '送出中…';
     const r = await api('checkin', d);
-    $('outPlace').value = ''; $('abroadPlace').value = '';
+    $('outPlace').value = ''; $('abroadPlace').value = ''; $('lvReason').value = ''; $('lvCnt').innerText = '0/10';
     panel();
     $('msg').innerText = '✅ 已回報：' + type + (d.detail ? ' ' + d.detail : '') + '（' + r.time + '）' + (r.address ? '\n📍 ' + r.address : '');
     const me = await api('me');

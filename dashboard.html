@@ -94,7 +94,9 @@ a{color:#2563eb}
       起<input type="date" id="sAbS"> 迄<input type="date" id="sAbE">
       <button class="go c-海外" onclick="doSet('海外')">送出</button></div>
     <div class="sub2 hide" id="sLeave"><b>請假期間</b><br>
-      起<input type="date" id="sLvS"> 迄<input type="date" id="sLvE">
+      起<input type="date" id="sLvS"> 迄<input type="date" id="sLvE"><br>
+      請假事由（必填，最多 10 字）<span id="sLvCnt" style="float:right;color:#9ca3af">0/10</span>
+      <input id="sLvReason" maxlength="10" placeholder="例如：特休、病假" style="width:100%;box-sizing:border-box" oninput="$('sLvCnt').innerText = [...this.value].length + '/10'">
       <button class="go c-請假" onclick="doSet('請假')">送出</button></div>
     <button class="danger" style="width:100%;padding:12px;margin-top:8px" onclick="clearOne()">清除此人今天的狀態</button>
     <div class="hint" style="margin-top:6px">清除只影響今天；若在請假／海外期間，明天起會恢復顯示。</div>
@@ -155,7 +157,7 @@ function render() {
     g.sort((a, b) => (a.detail || '').localeCompare(b.detail || '') || (b.time || '').localeCompare(a.time || ''));
     h += '<div class="card"><h3><span style="color:#111;font-size:17px;font-weight:bold"><i class="tag c-' + esc(p) + '"></i>' + esc(p) + '</span><span>' + g.length + ' 人</span></h3>' +
       g.map(x => {
-        const info = [x.detail, x.until ? '至 ' + x.until : '', x.note].filter(Boolean).map(esc).join('｜') +
+        const info = [x.detail, x.until ? '至 ' + x.until : '', x.reason ? '事由：' + x.reason : '', x.note].filter(Boolean).map(esc).join('｜') +
           (x.by ? ' <span class="by">（' + esc(x.byRole || '管理員') + esc(x.by) + '代填）</span>' : '');
         const loc = x.lat ? '<a href="https://maps.google.com/?q=' + encodeURIComponent(x.lat + ',' + x.lng) + '" target="_blank">' + esc(x.address || '地圖') + '</a>' : '';
         const pick = canEdit(x);
@@ -196,9 +198,9 @@ function openSet(id) {
   const x = data.find(y => y.id === id); if (!x) return;
   setId = id;
   $('setName').innerText = x.name + '（' + x.dept + '）';
-  $('setNow').innerText = '目前：' + (x.status === '未填寫' ? '未填寫' : [x.status, x.detail, x.until ? '至 ' + x.until : ''].filter(Boolean).join(' '));
+  $('setNow').innerText = '目前：' + (x.status === '未填寫' ? '未填寫' : [x.status, x.detail, x.until ? '至 ' + x.until : '', x.reason ? '事由：' + x.reason : ''].filter(Boolean).join(' '));
   ['sAbS', 'sAbE', 'sLvS', 'sLvE'].forEach(k => $(k).value = todayStr());
-  $('sOutPlace').value = ''; $('sAbPlace').value = '';
+  $('sOutPlace').value = ''; $('sAbPlace').value = ''; $('sLvReason').value = ''; $('sLvCnt').innerText = '0/10';
   sub(); $('setBox').classList.remove('hide');
 }
 function closeSet() { setId = ''; $('setBox').classList.add('hide'); }
@@ -225,6 +227,11 @@ function doSet(type, detail) {
     if (d.end < d.start) { notice('結束日不能早於起始日'); return; }
   }
   if ((type === '公出' || type === '海外') && !d.detail) { notice('請填寫' + type + '地點'); return; }
+  if (type === '請假') {
+    d.reason = $('sLvReason').value.trim();
+    if (!d.reason) { notice('請填寫請假事由'); return; }
+    if ([...d.reason].length > 10) { notice('請假事由最多 10 個字'); return; }
+  }
   adminRun(() => api('adminSet', x.id, d), () => '✅ 已幫 ' + x.name + ' 設定為「' + type + (d.detail ? ' ' + d.detail : '') + '」');
 }
 async function clearOne() {
